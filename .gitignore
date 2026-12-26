@@ -1,0 +1,33 @@
+# Python
+**/__pycache__/
+**/*.py[cod]
+**/.pytest_cache/
+**/.venv/
+**/venv/
+server/build/
+server/dist/
+
+# JavaScript / Expo / Android build output
+mobile/node_modules/
+mobile/.expo/
+mobile/dist/
+mobile/web-build/
+mobile/android/.gradle/
+mobile/android/app/build/
+
+# Local configuration and editor/OS metadata
+.env
+.env.*
+!.env.example
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Existing distributables and unpacked Windows package are local test assets.
+artifacts/desktop/*.exe
+artifacts/desktop/*.blockmap
+artifacts/desktop/win-unpacked/
+artifacts/desktop/builder-debug.yml
+
+# A local reference checkout is retained outside the source tree.
+/orbit_chess/

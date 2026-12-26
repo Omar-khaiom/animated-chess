@@ -1,0 +1,251 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Animated, Pressable, StyleSheet, View } from 'react-native';
+import { Chess, type Square } from 'chess.js';
+import type { Color, LastMove } from '../game/types';
+import { OrbitPiece } from './OrbitPiece';
+
+const FILES = 'abcdefgh';
+const PIECE_NAMES: Record<string, string> = {
+  k: 'king',
+  q: 'queen',
+  r: 'rook',
+  b: 'bishop',
+  n: 'knight',
+  p: 'pawn',
+};
+
+type Props = {
+  fen: string;
+  color: Color;
+  lastMove: LastMove | null;
+  onMove: (from: string, to: string) => void;
+  disabled: boolean;
+  reduceMotion: boolean;
+  size: number;
+};
+
+export function ChessBoard({ fen, color, lastMove, onMove, disabled, reduceMotion, size }: Props) {
+  const [selected, setSelected] = useState<Square | null>(null);
+  const chess = useMemo(() => new Chess(fen), [fen]);
+  const legalTargets = useMemo(
+    () => (selected ? chess.moves({ square: selected, verbose: true }).map((move) => move.to) : []),
+    [chess, selected],
+  );
+  const checkedKing = useMemo(() => {
+    if (!chess.isCheck()) return null;
+    const king = chess.board().flatMap((rank, row) =>
+      rank.map((piece, column) =>
+        piece?.type === 'k' && piece.color === chess.turn()
+          ? `${FILES[column]}${8 - row}`
+          : null,
+      ),
+    ).find(Boolean);
+    return king ?? null;
+  }, [chess]);
+  const cellSize = (size - 10) / 8;
+
+  const selectSquare = (square: Square) => {
+    if (disabled || chess.isGameOver() || chess.turn() !== (color === 'white' ? 'w' : 'b')) return;
+
+    if (selected && legalTargets.includes(square)) {
+      onMove(selected, square);
+      setSelected(null);
+      return;
+    }
+
+    const piece = chess.get(square);
+    if (piece && piece.color === (color === 'white' ? 'w' : 'b')) {
+      setSelected(square);
+    } else {
+      setSelected(null);
+    }
+  };
+
+  return (
+    <View
+      style={[styles.frame, { width: size, height: size }]}
+      accessibilityLabel="Chessboard, ranks one through eight and files a through h"
+    >
+      <View style={styles.grid}>
+        {Array.from({ length: 8 }, (_, row) => (
+          <View key={`rank-${row}`} style={styles.rank}>
+            {Array.from({ length: 8 }, (_, column) => {
+              const file = color === 'white' ? column : 7 - column;
+              const rank = color === 'white' ? 7 - row : row;
+              const square = `${FILES[file]}${rank + 1}` as Square;
+              const piece = chess.get(square);
+              const isSelected = selected === square;
+              const isTarget = legalTargets.includes(square);
+              const isLastMove = lastMove?.from === square || lastMove?.to === square;
+              const isCapture = lastMove?.to === square && lastMove.san.includes('x');
+              const isChecked = checkedKing === square;
+              const isLight = (file + rank) % 2 === 1;
+              const moveStamp = lastMove?.to === square ? lastMove.san : undefined;
+
+              return (
+                <Pressable
+                  key={square}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${square}${piece ? `, ${piece.color === 'w' ? 'white' : 'black'} ${PIECE_NAMES[piece.type]}` : ''}${isSelected ? ', selected' : ''}${isTarget ? ', legal destination' : ''}${isChecked ? ', king in check' : ''}`}
+                  accessibilityHint="Double tap to select or move a piece."
+                  onPress={() => selectSquare(square)}
+                  style={[
+                    styles.square,
+                    {
+                      width: cellSize,
+                      height: cellSize,
+                      backgroundColor: isSelected
+                        ? '#8474C4'
+                        : isLastMove
+                          ? isLight
+                            ? '#E6C57C'
+                            : '#B99A58'
+                          : isLight
+                            ? '#D8C8A8'
+                            : '#51495F',
+                      borderTopLeftRadius: row === 0 && column === 0 ? 8 : 0,
+                      borderTopRightRadius: row === 0 && column === 7 ? 8 : 0,
+                      borderBottomLeftRadius: row === 7 && column === 0 ? 8 : 0,
+                      borderBottomRightRadius: row === 7 && column === 7 ? 8 : 0,
+                    },
+                  ]}
+                >
+                  {isChecked && <CheckPulse reduceMotion={reduceMotion} />}
+                  {isTarget && !piece && <View pointerEvents="none" style={styles.moveDot} />}
+                  {isTarget && piece && <View pointerEvents="none" style={styles.captureRing} />}
+                  {isCapture && <CaptureBurst reduceMotion={reduceMotion} />}
+                  {piece && (
+                    <OrbitPiece
+                      kind={piece.type}
+                      color={piece.color === 'w' ? 'white' : 'black'}
+                      selected={isSelected}
+                      moved={Boolean(moveStamp)}
+                      reduceMotion={reduceMotion}
+                    />
+                  )}
+                </Pressable>
+              );
+            })}
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+function CheckPulse({ reduceMotion }: { reduceMotion: boolean }) {
+  const [progress] = useState(() => new Animated.Value(0));
+
+  useEffect(() => {
+    if (reduceMotion) {
+      progress.setValue(0.35);
+      return;
+    }
+    const pulse = Animated.loop(
+      Animated.sequence([
+        Animated.timing(progress, { toValue: 1, duration: 650, useNativeDriver: true }),
+        Animated.timing(progress, { toValue: 0, duration: 650, useNativeDriver: true }),
+      ]),
+    );
+    pulse.start();
+    return () => pulse.stop();
+  }, [progress, reduceMotion]);
+
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={[
+        styles.checkGlow,
+        {
+          opacity: progress.interpolate({ inputRange: [0, 1], outputRange: [0.45, 1] }),
+          transform: [{ scale: progress.interpolate({ inputRange: [0, 1], outputRange: [0.9, 1.06] }) }],
+        },
+      ]}
+    />
+  );
+}
+
+function CaptureBurst({ reduceMotion }: { reduceMotion: boolean }) {
+  const [progress] = useState(() => new Animated.Value(0));
+
+  useEffect(() => {
+    if (reduceMotion) {
+      progress.setValue(0.5);
+      return;
+    }
+    const burst = Animated.timing(progress, { toValue: 1, duration: 440, useNativeDriver: true });
+    burst.start();
+    return () => burst.stop();
+  }, [progress, reduceMotion]);
+
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={[
+        styles.captureBurst,
+        {
+          opacity: progress.interpolate({ inputRange: [0, 1], outputRange: [0.9, 0] }),
+          transform: [{ scale: progress.interpolate({ inputRange: [0, 1], outputRange: [0.48, 1.45] }) }],
+        },
+      ]}
+    />
+  );
+}
+
+const styles = StyleSheet.create({
+  frame: {
+    padding: 5,
+    borderRadius: 13,
+    backgroundColor: '#171824',
+    borderWidth: 1,
+    borderColor: '#494452',
+    shadowColor: '#07070D',
+    shadowOffset: { width: 0, height: 12 },
+    shadowOpacity: 0.3,
+    shadowRadius: 18,
+    elevation: 8,
+  },
+  grid: {
+    flex: 1,
+    overflow: 'hidden',
+    borderRadius: 8,
+  },
+  rank: {
+    flex: 1,
+    flexDirection: 'row',
+  },
+  square: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+  },
+  moveDot: {
+    width: '23%',
+    height: '23%',
+    borderRadius: 20,
+    backgroundColor: 'rgba(25, 21, 33, 0.36)',
+  },
+  captureRing: {
+    ...StyleSheet.absoluteFill,
+    borderWidth: 3,
+    borderColor: 'rgba(248, 218, 154, 0.76)',
+    borderRadius: 60,
+    margin: 3,
+  },
+  checkGlow: {
+    ...StyleSheet.absoluteFill,
+    borderWidth: 3,
+    borderColor: '#E0787A',
+    borderRadius: 60,
+    margin: 2,
+  },
+  captureBurst: {
+    position: 'absolute',
+    width: '74%',
+    height: '74%',
+    borderRadius: 80,
+    borderWidth: 2,
+    borderColor: '#FFF0C4',
+    backgroundColor: 'rgba(255, 246, 214, 0.13)',
+  },
+});
