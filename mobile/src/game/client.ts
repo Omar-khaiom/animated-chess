@@ -23,6 +23,10 @@ export function getDefaultApiBase(): string {
   ).replace(/\/+$/, '');
 }
 
+export function hasFixedApiBase(): boolean {
+  return Boolean(process.env.EXPO_PUBLIC_API_URL || desktopApiBase);
+}
+
 export function normalizeApiBase(value: string): string {
   let url: URL;
   try {
@@ -47,6 +51,8 @@ export function normalizeApiBase(value: string): string {
 }
 
 export async function loadApiBase(): Promise<string> {
+  const fixedApiBase = process.env.EXPO_PUBLIC_API_URL ?? desktopApiBase;
+  if (fixedApiBase) return normalizeApiBase(fixedApiBase);
   const saved = await AsyncStorage.getItem(API_BASE_STORAGE_KEY);
   return normalizeApiBase(saved ?? getDefaultApiBase());
 }

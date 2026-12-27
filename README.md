@@ -108,6 +108,16 @@ To produce a directly installable local test APK on a Windows machine with Java 
 
 The APK is written to `mobile/android/app/build/outputs/apk/release/app-release.apk`. This local build uses the generated Android project’s debug signing key and is for installation/testing; use the EAS flow below for a managed release build.
 
+## Host cross-country games
+
+The game server is a separate public service; the Windows installer and Android app are clients. Players do not need accounts, passwords, or ratings. One player creates a room and shares the six-character room code; the other enters that code. Both clients must connect to the same server. The server gives each seat a temporary player ID internally; it is not a user login.
+
+This repo includes a Render Blueprint at [`render.yaml`](./render.yaml). To deploy it, push the repo to GitHub, sign in to Render, create a Blueprint from the repo, and apply the `render.yaml`. Render builds the FastAPI service from `server/`, checks `/health`, and assigns a public HTTPS URL. Render supports public WebSocket connections, which this game uses for live board updates.
+
+For a quick test, the Blueprint uses Render's free service. Free services can sleep, and rooms are stored in server memory, so a sleep, restart, or deploy can disconnect a game and erase its room. Before a public Play Store release, move to an always-on single instance. The current room store is in-memory, so this is a small-scale prototype host, not a multi-instance production service.
+
+After deployment, players can paste the same public HTTPS URL into **Server address** and then share only the room code. To remove that setup step in a later APK/AAB, set `EXPO_PUBLIC_API_URL` to the deployed URL at build time. Start from [`mobile/.env.example`](./mobile/.env.example) for local builds, or configure the same variable in the EAS build environment. When a fixed public URL is present, the lobby hides the server-address field so players only need the room code.
+
 Expo cloud builds require an Expo account and internet access. One-time setup:
 
 ```powershell

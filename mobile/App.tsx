@@ -13,7 +13,7 @@ import {
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { ChessBoard } from './src/components/ChessBoard';
-import { createRoom, getDefaultApiBase, joinRoom, loadApiBase, roomSocketUrl, saveApiBase } from './src/game/client';
+import { createRoom, getDefaultApiBase, hasFixedApiBase, joinRoom, loadApiBase, roomSocketUrl, saveApiBase } from './src/game/client';
 import type { GameState, RoomCredentials } from './src/game/types';
 
 const COLORS = {
@@ -33,6 +33,7 @@ type ServerMessage =
 
 export default function App() {
   const { width } = useWindowDimensions();
+  const showServerAddress = !hasFixedApiBase();
   const [apiAddress, setApiAddress] = useState(getDefaultApiBase());
   const [savedAddress, setSavedAddress] = useState(getDefaultApiBase());
   const [roomCode, setRoomCode] = useState('');
@@ -207,20 +208,22 @@ export default function App() {
             ) : (
               <View style={styles.lobby}>
                 <Text style={styles.title}>Play together,{"\n"}wherever you are.</Text>
-                <Text style={styles.description}>Create a private room and share its code, or join a friend’s game.</Text>
-                <Text style={styles.fieldLabel}>SERVER ADDRESS</Text>
-                <TextInput
-                  accessibilityLabel="Server address"
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  keyboardType="url"
-                  onChangeText={setApiAddress}
-                  placeholder="http://192.168.1.25:8000"
-                  placeholderTextColor="#777380"
-                  style={styles.input}
-                  value={apiAddress}
-                />
-                <Text style={styles.helper}>Use localhost on this computer, or your computer’s Wi-Fi IP on another device.</Text>
+                <Text style={styles.description}>Create a room and share its code, or enter a friend’s code to join. No account needed.</Text>
+                {showServerAddress ? <Text style={styles.fieldLabel}>SERVER ADDRESS</Text> : null}
+                {showServerAddress ? (
+                  <TextInput
+                    accessibilityLabel="Server address"
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    keyboardType="url"
+                    onChangeText={setApiAddress}
+                    placeholder="http://192.168.1.25:8000"
+                    placeholderTextColor="#777380"
+                    style={styles.input}
+                    value={apiAddress}
+                  />
+                ) : null}
+                {showServerAddress ? <Text style={styles.helper}>For cross-country play, both players need the same public server address.</Text> : null}
                 <Pressable
                   accessibilityRole="button"
                   disabled={busy}
