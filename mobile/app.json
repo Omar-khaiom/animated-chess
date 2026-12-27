@@ -1,0 +1,29 @@
+{
+  "expo": {
+    "name": "Orbit Chess",
+    "slug": "orbit-chess",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "scheme": "orbitchess",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.orbitchess.app"
+    },
+    "android": {
+      "package": "com.orbitchess.app",
+      "versionCode": 1,
+      "softwareKeyboardLayoutMode": "pan"
+    },
+    "plugins": [
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "usesCleartextTraffic": true
+          }
+        }
+      ]
+    ]
+  }
+}

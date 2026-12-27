@@ -1,0 +1,327 @@
+import { useEffect, useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  useWindowDimensions,
+  View,
+} from 'react-native';
+import { StatusBar } from 'expo-status-bar';
+import { ChessBoard } from './src/components/ChessBoard';
+import { createRoom, getDefaultApiBase, joinRoom, loadApiBase, roomSocketUrl, saveApiBase } from './src/game/client';
+import type { GameState, RoomCredentials } from './src/game/types';
+
+const COLORS = {
+  background: '#101116',
+  card: '#1A1B24',
+  border: '#34313D',
+  text: '#F5F0E7',
+  muted: '#AAA5B1',
+  accent: '#B5A7FF',
+  gold: '#E9C985',
+  danger: '#FF999B',
+};
+
+type ServerMessage =
+  | { type: 'state'; state: GameState }
+  | { type: 'error'; message: string };
+
+export default function App() {
+  const { width } = useWindowDimensions();
+  const [apiAddress, setApiAddress] = useState(getDefaultApiBase());
+  const [savedAddress, setSavedAddress] = useState(getDefaultApiBase());
+  const [roomCode, setRoomCode] = useState('');
+  const [credentials, setCredentials] = useState<RoomCredentials | null>(null);
+  const [game, setGame] = useState<GameState | null>(null);
+  const [connected, setConnected] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState('');
+  const socketRef = useRef<WebSocket | null>(null);
+  const boardSize = Math.min(width - 72, 520);
+
+  useEffect(() => {
+    let active = true;
+    loadApiBase()
+      .then((value) => {
+        if (active) {
+          setApiAddress(value);
+          setSavedAddress(value);
+        }
+      })
+      .catch(() => {
+        if (active) setNotice('Enter the address of a running Orbit Chess server.');
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!credentials) return;
+
+    let disposed = false;
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    let socket: WebSocket | undefined;
+    const connect = () => {
+      if (disposed) return;
+      socket = new WebSocket(roomSocketUrl(savedAddress, credentials));
+      socketRef.current = socket;
+      socket.onopen = () => {
+        if (!disposed) {
+          setConnected(true);
+          setNotice('');
+        }
+      };
+      socket.onmessage = (event) => {
+        try {
+          const message = JSON.parse(String(event.data)) as ServerMessage;
+          if (message.type === 'state') setGame(message.state);
+          if (message.type === 'error') setNotice(message.message);
+        } catch {
+          setNotice('The server sent a message the app could not read.');
+        }
+      };
+      socket.onerror = () => {
+        if (!disposed) setNotice('Connection problem. Trying to reconnect…');
+      };
+      socket.onclose = () => {
+        if (disposed) return;
+        setConnected(false);
+        retryTimer = setTimeout(connect, 1500);
+      };
+    };
+
+    connect();
+    return () => {
+      disposed = true;
+      if (retryTimer) clearTimeout(retryTimer);
+      socket?.close();
+      socketRef.current = null;
+      setConnected(false);
+    };
+  }, [credentials, savedAddress]);
+
+  const enterRoom = async (action: 'create' | 'join') => {
+    setBusy(true);
+    setNotice('');
+    try {
+      const apiBase = await saveApiBase(apiAddress);
+      setApiAddress(apiBase);
+      setSavedAddress(apiBase);
+      const result = action === 'create'
+        ? await createRoom(apiBase)
+        : await joinRoom(apiBase, roomCode.trim().toUpperCase());
+      setGame(null);
+      setCredentials(result);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : 'Could not connect to the chess server.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const leaveRoom = () => {
+    socketRef.current?.close();
+    setCredentials(null);
+    setGame(null);
+    setConnected(false);
+    setNotice('');
+  };
+
+  const sendMove = (from: string, to: string) => {
+    const socket = socketRef.current;
+    if (!socket || socket.readyState !== WebSocket.OPEN) {
+      setNotice('Reconnecting to the game. Your move was not sent.');
+      return;
+    }
+    socket.send(JSON.stringify({ type: 'move', from, to }));
+  };
+
+  const gameLabel = () => {
+    if (!game) return connected ? 'Syncing game…' : 'Connecting to room…';
+    if (game.phase === 'finished') {
+      if (game.winner === 'draw') return 'Draw · ' + (game.reason ?? 'game ended');
+      return (game.winner === credentials?.color ? 'You win' : 'You lose') + ' · ' + (game.reason ?? 'game ended');
+    }
+    if (game.phase === 'waiting') return 'Waiting for the other player to join';
+    if (game.turn === credentials?.color) return game.in_check ? 'Your move · you are in check' : 'Your move';
+    return game.in_check ? 'Opponent to move · check' : 'Opponent to move';
+  };
+
+  return (
+    <View style={styles.root}>
+      <StatusBar style="light" />
+      <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
+          <View style={[styles.content, { maxWidth: credentials ? 620 : 480 }]}>
+            <View style={styles.header}>
+              <View style={styles.logo}><Text style={styles.logoText}>♞</Text></View>
+              <View style={styles.headerCopy}>
+                <Text style={styles.brand}>ORBIT CHESS</Text>
+                <Text style={styles.tagline}>A little room for a great game.</Text>
+              </View>
+            </View>
+
+            {credentials ? (
+              <View style={styles.gamePanel}>
+                <View style={styles.gameTop}>
+                  <View>
+                    <Text style={styles.eyebrow}>ROOM CODE</Text>
+                    <Text selectable style={styles.roomCode}>{credentials.code}</Text>
+                  </View>
+                  <Pressable accessibilityRole="button" onPress={leaveRoom} style={styles.textButton}>
+                    <Text style={styles.textButtonLabel}>Leave game</Text>
+                  </Pressable>
+                </View>
+                <View style={styles.statusRow}>
+                  <View style={[styles.connectionDot, connected ? styles.online : styles.offline]} />
+                  <Text style={styles.statusText}>{connected ? gameLabel() : 'Connecting…'}</Text>
+                </View>
+                {game ? (
+                  <ChessBoard
+                    fen={game.fen}
+                    color={credentials.color}
+                    lastMove={game.last_move}
+                    onMove={sendMove}
+                    disabled={!connected || game.phase !== 'playing' || game.turn !== credentials.color}
+                    reduceMotion={false}
+                    size={boardSize}
+                  />
+                ) : (
+                  <View style={[styles.boardLoading, { width: boardSize, height: boardSize }]}>
+                    <ActivityIndicator color={COLORS.accent} size="large" />
+                    <Text style={styles.mutedText}>Joining the board…</Text>
+                  </View>
+                )}
+                <View style={styles.playerRow}>
+                  <PlayerPill label="YOU" color={credentials.color} active={Boolean(game && game.turn === credentials.color && game.phase === 'playing')} />
+                  <PlayerPill label="OPPONENT" color={credentials.color === 'white' ? 'black' : 'white'} active={Boolean(game && game.turn !== credentials.color && game.phase === 'playing')} />
+                </View>
+                {notice ? <Text accessibilityRole="alert" style={styles.notice}>{notice}</Text> : null}
+              </View>
+            ) : (
+              <View style={styles.lobby}>
+                <Text style={styles.title}>Play together,{"\n"}wherever you are.</Text>
+                <Text style={styles.description}>Create a private room and share its code, or join a friend’s game.</Text>
+                <Text style={styles.fieldLabel}>SERVER ADDRESS</Text>
+                <TextInput
+                  accessibilityLabel="Server address"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  keyboardType="url"
+                  onChangeText={setApiAddress}
+                  placeholder="http://192.168.1.25:8000"
+                  placeholderTextColor="#777380"
+                  style={styles.input}
+                  value={apiAddress}
+                />
+                <Text style={styles.helper}>Use localhost on this computer, or your computer’s Wi-Fi IP on another device.</Text>
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={busy}
+                  onPress={() => void enterRoom('create')}
+                  style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed, busy && styles.disabled]}
+                >
+                  {busy ? <ActivityIndicator color="#191720" /> : <Text style={styles.primaryLabel}>Create a room</Text>}
+                </Pressable>
+                <View style={styles.divider}><View style={styles.dividerLine} /><Text style={styles.dividerText}>OR JOIN A ROOM</Text><View style={styles.dividerLine} /></View>
+                <View style={styles.joinRow}>
+                  <TextInput
+                    accessibilityLabel="Room code"
+                    autoCapitalize="characters"
+                    autoCorrect={false}
+                    maxLength={6}
+                    onChangeText={(value) => setRoomCode(value.replace(/[^a-z0-9]/gi, '').toUpperCase())}
+                    onSubmitEditing={() => roomCode.length === 6 && void enterRoom('join')}
+                    placeholder="6-DIGIT CODE"
+                    placeholderTextColor="#777380"
+                    style={[styles.input, styles.codeInput]}
+                    value={roomCode}
+                  />
+                  <Pressable
+                    accessibilityRole="button"
+                    disabled={busy || roomCode.length !== 6}
+                    onPress={() => void enterRoom('join')}
+                    style={({ pressed }) => [styles.joinButton, pressed && styles.pressed, (busy || roomCode.length !== 6) && styles.disabled]}
+                  >
+                    <Text style={styles.joinLabel}>Join</Text>
+                  </Pressable>
+                </View>
+                {notice ? <Text accessibilityRole="alert" style={styles.notice}>{notice}</Text> : null}
+              </View>
+            )}
+            <Text style={styles.footer}>Orbit Chess · Live multiplayer</Text>
+          </View>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </View>
+  );
+}
+
+function PlayerPill({ label, color, active }: { label: string; color: 'white' | 'black'; active: boolean }) {
+  return (
+    <View style={[styles.playerPill, active && styles.playerActive]}>
+      <View style={[styles.pieceDot, color === 'white' ? styles.whitePiece : styles.blackPiece]} />
+      <Text style={styles.playerLabel}>{label}</Text>
+      <Text style={styles.playerColor}>{color}</Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: COLORS.background },
+  fill: { flex: 1 },
+  page: { flexGrow: 1, alignItems: 'center', paddingHorizontal: 19, paddingTop: 30, paddingBottom: 24 },
+  content: { width: '100%' },
+  header: { flexDirection: 'row', alignItems: 'center', marginBottom: 27 },
+  logo: { width: 44, height: 44, borderRadius: 14, backgroundColor: '#2A2636', alignItems: 'center', justifyContent: 'center', marginRight: 12 },
+  logoText: { color: COLORS.gold, fontSize: 29, marginTop: -2 },
+  headerCopy: { gap: 2 },
+  brand: { color: COLORS.text, fontSize: 13, fontWeight: '800', letterSpacing: 2.2 },
+  tagline: { color: COLORS.muted, fontSize: 12 },
+  lobby: { backgroundColor: COLORS.card, borderColor: COLORS.border, borderWidth: 1, borderRadius: 22, padding: 23 },
+  title: { color: COLORS.text, fontSize: 34, lineHeight: 39, fontWeight: '700', letterSpacing: -1.1 },
+  description: { color: COLORS.muted, fontSize: 15, lineHeight: 22, marginTop: 11, marginBottom: 23 },
+  fieldLabel: { color: COLORS.muted, fontSize: 10, fontWeight: '800', letterSpacing: 1.5, marginBottom: 8 },
+  input: { color: COLORS.text, backgroundColor: '#111218', borderColor: '#383541', borderWidth: 1, borderRadius: 12, height: 49, paddingHorizontal: 14, fontSize: 14 },
+  helper: { color: '#87828E', fontSize: 11, lineHeight: 16, marginTop: 7 },
+  primaryButton: { height: 51, marginTop: 19, borderRadius: 13, backgroundColor: COLORS.gold, alignItems: 'center', justifyContent: 'center' },
+  primaryLabel: { color: '#201B15', fontWeight: '800', fontSize: 15 },
+  pressed: { opacity: 0.8 },
+  disabled: { opacity: 0.48 },
+  divider: { flexDirection: 'row', alignItems: 'center', gap: 10, marginVertical: 20 },
+  dividerLine: { height: 1, flex: 1, backgroundColor: '#373440' },
+  dividerText: { color: '#898490', fontSize: 9, fontWeight: '800', letterSpacing: 1.1 },
+  joinRow: { flexDirection: 'row', gap: 9 },
+  codeInput: { flex: 1, fontSize: 15, fontWeight: '700', letterSpacing: 2.2 },
+  joinButton: { minWidth: 82, height: 49, paddingHorizontal: 17, borderRadius: 12, backgroundColor: '#373147', alignItems: 'center', justifyContent: 'center' },
+  joinLabel: { color: '#E7DFFF', fontSize: 14, fontWeight: '700' },
+  notice: { color: COLORS.danger, fontSize: 12, lineHeight: 18, marginTop: 13 },
+  footer: { color: '#77737E', textAlign: 'center', fontSize: 11, marginTop: 19 },
+  gamePanel: { alignItems: 'center', backgroundColor: COLORS.card, borderColor: COLORS.border, borderWidth: 1, borderRadius: 22, padding: 16 },
+  gameTop: { width: '100%', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 },
+  eyebrow: { color: COLORS.muted, fontSize: 9, fontWeight: '800', letterSpacing: 1.5 },
+  roomCode: { color: COLORS.gold, fontSize: 25, fontWeight: '800', letterSpacing: 3, marginTop: 2 },
+  textButton: { paddingVertical: 9, paddingHorizontal: 11 },
+  textButtonLabel: { color: COLORS.muted, fontSize: 12, fontWeight: '600' },
+  statusRow: { width: '100%', minHeight: 35, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 11, marginBottom: 12, borderRadius: 9, backgroundColor: '#121319' },
+  connectionDot: { width: 7, height: 7, borderRadius: 4 },
+  online: { backgroundColor: '#86D8AC' },
+  offline: { backgroundColor: '#E8B66F' },
+  statusText: { color: COLORS.text, fontSize: 12, fontWeight: '600', flexShrink: 1 },
+  boardLoading: { alignItems: 'center', justifyContent: 'center', gap: 13, borderRadius: 13, backgroundColor: '#171824' },
+  mutedText: { color: COLORS.muted, fontSize: 12 },
+  playerRow: { flexDirection: 'row', width: '100%', gap: 9, marginTop: 15 },
+  playerPill: { flex: 1, minHeight: 43, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, gap: 7, borderRadius: 10, backgroundColor: '#121319', borderColor: 'transparent', borderWidth: 1 },
+  playerActive: { borderColor: '#766B9C' },
+  pieceDot: { width: 13, height: 13, borderRadius: 8 },
+  whitePiece: { backgroundColor: '#F3D9A7' },
+  blackPiece: { backgroundColor: '#A69AF1' },
+  playerLabel: { color: COLORS.text, fontSize: 9, fontWeight: '800', letterSpacing: 0.5 },
+  playerColor: { color: COLORS.muted, fontSize: 10, marginLeft: 'auto' },
+});
