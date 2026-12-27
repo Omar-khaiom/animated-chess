@@ -8,7 +8,7 @@ if (-not (Test-Path -LiteralPath $python)) {
 
 Push-Location $serverDirectory
 try {
-  & $python -m PyInstaller --clean --noconfirm --onefile --name orbit-chess-api --distpath dist --workpath build run_desktop.py
+  & $python -m PyInstaller --clean --noconfirm --distpath dist --workpath build orbit-chess-api.spec
   if ($LASTEXITCODE -ne 0) {
     throw "PyInstaller failed with exit code $LASTEXITCODE."
   }
