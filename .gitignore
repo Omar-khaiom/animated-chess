@@ -12,10 +12,13 @@ mobile/node_modules/
 mobile/.expo/
 mobile/dist/
 mobile/web-build/
-mobile/android/.gradle/
-mobile/android/app/build/
+mobile/android/
+desktop/node_modules/
+desktop/build-input/
+desktop/renderer/
 
 # Local configuration and editor/OS metadata
+.android-ndk/
 .env
 .env.*
 !.env.example

@@ -1,0 +1,52 @@
+{
+  "name": "orbit-chess-desktop",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Orbit Chess Windows desktop app and installer",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "package:win": "electron-builder --win nsis --x64 --publish never",
+    "package:dir": "electron-builder --dir --win --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "com.orbitchess.app",
+    "productName": "Orbit Chess",
+    "directories": {
+      "output": "../artifacts/desktop"
+    },
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "package.json",
+      "renderer/**/*"
+    ],
+    "extraResources": [
+      {
+        "from": "build-input/api/orbit-chess-api.exe",
+        "to": "api/orbit-chess-api.exe"
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Orbit Chess"
+    },
+    "artifactName": "Orbit-Chess-Setup-${version}.${ext}"
+  }
+}
