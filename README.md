@@ -13,8 +13,9 @@ Orbit Chess is a small online chess prototype with a Python/FastAPI game server 
 - **API packaging definition** — [`server/orbit-chess-api.spec`](./server/orbit-chess-api.spec) describes the PyInstaller executable.
 - **Chess board components** — [`mobile/src/components/ChessBoard.tsx`](./mobile/src/components/ChessBoard.tsx) renders the board and legal moves; [`mobile/src/components/OrbitPiece.tsx`](./mobile/src/components/OrbitPiece.tsx) renders animated chess-piece symbols.
 - **Mobile/server client** — [`mobile/src/game/client.ts`](./mobile/src/game/client.ts) creates rooms, joins rooms, stores the server address, and opens WebSockets. Types are in [`mobile/src/game/types.ts`](./mobile/src/game/types.ts).
-- **Expo Android app** — [`mobile/App.tsx`](./mobile/App.tsx) has the room lobby and live game screen; [`mobile/app.json`](./mobile/app.json) sets app identity; [`mobile/eas.json`](./mobile/eas.json) configures installable APK and store AAB builds.
+- **Expo mobile app** — [`mobile/App.tsx`](./mobile/App.tsx) has the room lobby and live game screen; [`mobile/app.json`](./mobile/app.json) sets Android/iOS identity and the shared app icon; [`mobile/eas.json`](./mobile/eas.json) configures Android and iOS builds.
 - **Windows desktop app** — [`desktop/main.cjs`](./desktop/main.cjs) wraps the same Expo UI in Electron and starts the packaged API server; [`desktop/package.json`](./desktop/package.json) configures a guided NSIS installer.
+- **Shared app icon** — [`mobile/assets/orbit-chess-icon.png`](./mobile/assets/orbit-chess-icon.png) is used for Android and iOS; the matching Windows icon is [`desktop/assets/orbit-chess-icon.ico`](./desktop/assets/orbit-chess-icon.ico). Regenerate both with [`scripts/create-app-icons.ps1`](./scripts/create-app-icons.ps1).
 - **Release build entry point** — [`build-release.ps1`](./build-release.ps1) builds the Windows installer and a local Android APK by default; `-AndroidRelease` selects an EAS cloud build.
 
 ### Not included yet
@@ -107,6 +108,18 @@ To produce a directly installable local test APK on a Windows machine with Java 
 ```
 
 The APK is written to `mobile/android/app/build/outputs/apk/release/app-release.apk`. This local build uses the generated Android project’s debug signing key and is for installation/testing; use the EAS flow below for a managed release build.
+
+## Build for iPhone
+
+The Android APK cannot install on iPhone. This Expo project already has an iOS bundle ID and uses the same icon and hosted game server as Android. EAS can create an iOS `.ipa` in the cloud from Windows:
+
+```powershell
+cd mobile
+npx eas login
+npx eas build --platform ios --profile preview
+```
+
+EAS will ask you to configure Apple signing credentials. Installing on iPhones through TestFlight or publishing to the App Store requires an Apple Developer account. For an App Store release, build with `--profile production`; the production profile keeps the hosted Orbit Chess server configured.
 
 ## Host cross-country games
 

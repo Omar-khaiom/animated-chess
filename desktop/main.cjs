@@ -126,6 +126,7 @@ function createWindow(rendererUrl) {
     minHeight: 700,
     backgroundColor: '#101116',
     title: 'Orbit Chess',
+    icon: path.join(__dirname, 'assets', 'orbit-chess-icon.png'),
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
