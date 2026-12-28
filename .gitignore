@@ -29,7 +29,7 @@ Desktop.ini
 # Existing distributables and unpacked Windows package are local test assets.
 artifacts/desktop/*.exe
 artifacts/desktop/*.blockmap
-artifacts/desktop/win-unpacked/
+artifacts/desktop/win-unpacked*/
 artifacts/desktop/builder-debug.yml
 artifacts/desktop-polished*/
 artifacts/ui-polished-release/
