@@ -31,6 +31,8 @@ artifacts/desktop/*.exe
 artifacts/desktop/*.blockmap
 artifacts/desktop/win-unpacked/
 artifacts/desktop/builder-debug.yml
+artifacts/desktop-polished*/
+artifacts/ui-polished-release/
 
 # A local reference checkout is retained outside the source tree.
 /orbit_chess/

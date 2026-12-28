@@ -4,6 +4,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   Pressable,
+  Share,
   ScrollView,
   StyleSheet,
   Text,
@@ -44,6 +45,15 @@ export default function App() {
   const [notice, setNotice] = useState('');
   const socketRef = useRef<WebSocket | null>(null);
   const boardSize = Math.min(width - 72, 520);
+  const statusTone = !connected
+    ? styles.offline
+    : game?.phase === 'finished'
+      ? styles.finished
+      : game?.phase === 'waiting'
+        ? styles.waiting
+        : game?.in_check
+          ? styles.inCheck
+          : styles.online;
 
   useEffect(() => {
     let active = true;
@@ -134,6 +144,33 @@ export default function App() {
     setNotice('');
   };
 
+  const shareRoomCode = async () => {
+    if (!credentials) return;
+    const message = 'Join my Orbit Chess game with room code ' + credentials.code + '.';
+    try {
+      if (Platform.OS === 'web') {
+        const webNavigator = globalThis.navigator as unknown as {
+          clipboard?: { writeText: (value: string) => Promise<void> };
+          share?: (options: { title: string; text: string }) => Promise<void>;
+        };
+        if (webNavigator.share) {
+          await webNavigator.share({ title: 'Orbit Chess', text: message });
+        } else if (webNavigator.clipboard) {
+          await webNavigator.clipboard.writeText(message);
+          setNotice('Invite copied. Send it to your friend.');
+        } else {
+          setNotice('Room code: ' + credentials.code);
+        }
+        return;
+      }
+      await Share.share({ message });
+    } catch (error) {
+      if (!(error instanceof Error && error.name === 'AbortError')) {
+        setNotice('Could not share the invite. You can select the room code to copy it.');
+      }
+    }
+  };
+
   const sendMove = (from: string, to: string) => {
     const socket = socketRef.current;
     if (!socket || socket.readyState !== WebSocket.OPEN) {
@@ -144,13 +181,20 @@ export default function App() {
   };
 
   const gameLabel = () => {
-    if (!game) return connected ? 'Syncing game…' : 'Connecting to room…';
+    if (!game) return 'Syncing game…';
     if (game.phase === 'finished') {
-      if (game.winner === 'draw') return 'Draw · ' + (game.reason ?? 'game ended');
-      return (game.winner === credentials?.color ? 'You win' : 'You lose') + ' · ' + (game.reason ?? 'game ended');
+      const result = game.winner === 'draw'
+        ? 'Draw'
+        : game.winner === credentials?.color
+          ? 'Victory'
+          : 'Defeat';
+      const reason = game.reason
+        ? game.reason.charAt(0).toUpperCase() + game.reason.slice(1)
+        : 'Game complete';
+      return result + ' · ' + reason;
     }
-    if (game.phase === 'waiting') return 'Waiting for the other player to join';
-    if (game.turn === credentials?.color) return game.in_check ? 'Your move · you are in check' : 'Your move';
+    if (game.phase === 'waiting') return 'Waiting for your friend to join';
+    if (game.turn === credentials?.color) return game.in_check ? 'Your move · check' : 'Your move';
     return game.in_check ? 'Opponent to move · check' : 'Opponent to move';
   };
 
@@ -171,17 +215,28 @@ export default function App() {
             {credentials ? (
               <View style={styles.gamePanel}>
                 <View style={styles.gameTop}>
-                  <View>
+                  <View style={styles.gameCodeBlock}>
                     <Text style={styles.eyebrow}>ROOM CODE</Text>
                     <Text selectable style={styles.roomCode}>{credentials.code}</Text>
+                    <Text style={styles.roomHint}>Share this with your friend</Text>
                   </View>
-                  <Pressable accessibilityRole="button" onPress={leaveRoom} style={styles.textButton}>
-                    <Text style={styles.textButtonLabel}>Leave game</Text>
-                  </Pressable>
+                  <View style={styles.gameActions}>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Share room code"
+                      onPress={() => void shareRoomCode()}
+                      style={({ pressed }) => [styles.shareButton, pressed && styles.pressed]}
+                    >
+                      <Text style={styles.shareButtonLabel}>Share</Text>
+                    </Pressable>
+                    <Pressable accessibilityRole="button" onPress={leaveRoom} style={styles.textButton}>
+                      <Text style={styles.textButtonLabel}>{game?.phase === 'finished' ? 'New game' : 'Leave'}</Text>
+                    </Pressable>
+                  </View>
                 </View>
                 <View style={styles.statusRow}>
-                  <View style={[styles.connectionDot, connected ? styles.online : styles.offline]} />
-                  <Text style={styles.statusText}>{connected ? gameLabel() : 'Connecting…'}</Text>
+                  <View style={[styles.connectionDot, statusTone]} />
+                  <Text style={styles.statusText}>{connected ? gameLabel() : game ? 'Reconnecting…' : 'Connecting…'}</Text>
                 </View>
                 {game ? (
                   <ChessBoard
@@ -200,8 +255,18 @@ export default function App() {
                   </View>
                 )}
                 <View style={styles.playerRow}>
-                  <PlayerPill label="YOU" color={credentials.color} active={Boolean(game && game.turn === credentials.color && game.phase === 'playing')} />
-                  <PlayerPill label="OPPONENT" color={credentials.color === 'white' ? 'black' : 'white'} active={Boolean(game && game.turn !== credentials.color && game.phase === 'playing')} />
+                  <PlayerPill
+                    label="YOU"
+                    color={credentials.color}
+                    active={Boolean(game && game.turn === credentials.color && game.phase === 'playing')}
+                    winner={Boolean(game?.phase === 'finished' && game.winner === credentials.color)}
+                  />
+                  <PlayerPill
+                    label="OPPONENT"
+                    color={credentials.color === 'white' ? 'black' : 'white'}
+                    active={Boolean(game && game.turn !== credentials.color && game.phase === 'playing')}
+                    winner={Boolean(game?.phase === 'finished' && game.winner === (credentials.color === 'white' ? 'black' : 'white'))}
+                  />
                 </View>
                 {notice ? <Text accessibilityRole="alert" style={styles.notice}>{notice}</Text> : null}
               </View>
@@ -266,9 +331,9 @@ export default function App() {
   );
 }
 
-function PlayerPill({ label, color, active }: { label: string; color: 'white' | 'black'; active: boolean }) {
+function PlayerPill({ label, color, active, winner = false }: { label: string; color: 'white' | 'black'; active: boolean; winner?: boolean }) {
   return (
-    <View style={[styles.playerPill, active && styles.playerActive]}>
+    <View style={[styles.playerPill, active && styles.playerActive, winner && styles.playerWinner]}>
       <View style={[styles.pieceDot, color === 'white' ? styles.whitePiece : styles.blackPiece]} />
       <Text style={styles.playerLabel}>{label}</Text>
       <Text style={styles.playerColor}>{color}</Text>
@@ -308,20 +373,29 @@ const styles = StyleSheet.create({
   footer: { color: '#77737E', textAlign: 'center', fontSize: 11, marginTop: 19 },
   gamePanel: { alignItems: 'center', backgroundColor: COLORS.card, borderColor: COLORS.border, borderWidth: 1, borderRadius: 22, padding: 16 },
   gameTop: { width: '100%', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 },
+  gameCodeBlock: { flexShrink: 1 },
+  gameActions: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   eyebrow: { color: COLORS.muted, fontSize: 9, fontWeight: '800', letterSpacing: 1.5 },
   roomCode: { color: COLORS.gold, fontSize: 25, fontWeight: '800', letterSpacing: 3, marginTop: 2 },
-  textButton: { paddingVertical: 9, paddingHorizontal: 11 },
+  roomHint: { color: '#8F8996', fontSize: 10, marginTop: 2 },
+  shareButton: { minHeight: 39, paddingHorizontal: 12, borderRadius: 11, backgroundColor: '#302D3B', borderWidth: 1, borderColor: '#4B455A', alignItems: 'center', justifyContent: 'center' },
+  shareButtonLabel: { color: COLORS.gold, fontSize: 12, fontWeight: '800' },
+  textButton: { minHeight: 39, paddingVertical: 9, paddingHorizontal: 10, justifyContent: 'center' },
   textButtonLabel: { color: COLORS.muted, fontSize: 12, fontWeight: '600' },
   statusRow: { width: '100%', minHeight: 35, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 11, marginBottom: 12, borderRadius: 9, backgroundColor: '#121319' },
   connectionDot: { width: 7, height: 7, borderRadius: 4 },
   online: { backgroundColor: '#86D8AC' },
   offline: { backgroundColor: '#E8B66F' },
+  waiting: { backgroundColor: '#E9C985' },
+  inCheck: { backgroundColor: '#FF999B' },
+  finished: { backgroundColor: '#B5A7FF' },
   statusText: { color: COLORS.text, fontSize: 12, fontWeight: '600', flexShrink: 1 },
   boardLoading: { alignItems: 'center', justifyContent: 'center', gap: 13, borderRadius: 13, backgroundColor: '#171824' },
   mutedText: { color: COLORS.muted, fontSize: 12 },
   playerRow: { flexDirection: 'row', width: '100%', gap: 9, marginTop: 15 },
   playerPill: { flex: 1, minHeight: 43, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, gap: 7, borderRadius: 10, backgroundColor: '#121319', borderColor: 'transparent', borderWidth: 1 },
   playerActive: { borderColor: '#766B9C' },
+  playerWinner: { borderColor: COLORS.gold, backgroundColor: '#2A261F' },
   pieceDot: { width: 13, height: 13, borderRadius: 8 },
   whitePiece: { backgroundColor: '#F3D9A7' },
   blackPiece: { backgroundColor: '#A69AF1' },

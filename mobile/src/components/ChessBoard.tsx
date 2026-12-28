@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Animated, Pressable, StyleSheet, View } from 'react-native';
+import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Chess, type Square } from 'chess.js';
 import type { Color, LastMove } from '../game/types';
 import { OrbitPiece } from './OrbitPiece';
@@ -123,6 +123,20 @@ export function ChessBoard({ fen, color, lastMove, onMove, disabled, reduceMotio
                       reduceMotion={reduceMotion}
                     />
                   )}
+                  {(column === 0 || row === 7) && (
+                    <View pointerEvents="none" style={styles.coordinates}>
+                      {column === 0 && (
+                        <Text style={[styles.coordinate, styles.rankCoordinate, { color: isLight ? '#786E5D' : '#C5B8D5' }]}>
+                          {rank + 1}
+                        </Text>
+                      )}
+                      {row === 7 && (
+                        <Text style={[styles.coordinate, styles.fileCoordinate, { color: isLight ? '#786E5D' : '#C5B8D5' }]}>
+                          {FILES[file]}
+                        </Text>
+                      )}
+                    </View>
+                  )}
                 </Pressable>
               );
             })}
@@ -218,6 +232,24 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
+  },
+  coordinates: {
+    ...StyleSheet.absoluteFill,
+  },
+  coordinate: {
+    position: 'absolute',
+    fontSize: 9,
+    lineHeight: 11,
+    fontWeight: '700',
+    opacity: 0.8,
+  },
+  rankCoordinate: {
+    top: 2,
+    left: 4,
+  },
+  fileCoordinate: {
+    right: 4,
+    bottom: 2,
   },
   moveDot: {
     width: '23%',
