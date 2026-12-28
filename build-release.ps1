@@ -39,6 +39,10 @@ if (-not $SkipWindows) {
   Invoke-Checked -FilePath 'powershell.exe' -Arguments @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'build-desktop.ps1') -WorkingDirectory $serverDirectory
 
   Invoke-Checked -FilePath 'npm.cmd' -Arguments @('ci') -WorkingDirectory $mobileDirectory
+  $mobileEnvFile = Join-Path $mobileDirectory '.env'
+  if (-not (Test-Path -LiteralPath $mobileEnvFile)) {
+    Copy-Item -LiteralPath (Join-Path $mobileDirectory '.env.example') -Destination $mobileEnvFile
+  }
   Invoke-Checked -FilePath 'npm.cmd' -Arguments @('run', 'build:web') -WorkingDirectory $mobileDirectory
 
   $rendererDirectory = Join-Path $desktopDirectory 'renderer'

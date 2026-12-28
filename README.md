@@ -116,7 +116,7 @@ This repo includes a Render Blueprint at [`render.yaml`](./render.yaml). To depl
 
 For a quick test, the Blueprint uses Render's free service. Free services can sleep, and rooms are stored in server memory, so a sleep, restart, or deploy can disconnect a game and erase its room. Before a public Play Store release, move to an always-on single instance. The current room store is in-memory, so this is a small-scale prototype host, not a multi-instance production service.
 
-After deployment, players can paste the same public HTTPS URL into **Server address** and then share only the room code. To remove that setup step in a later APK/AAB, set `EXPO_PUBLIC_API_URL` to the deployed URL at build time. Start from [`mobile/.env.example`](./mobile/.env.example) for local builds, or configure the same variable in the EAS build environment. When a fixed public URL is present, the lobby hides the server-address field so players only need the room code.
+The deployed URL is set as `EXPO_PUBLIC_API_URL` in [`mobile/eas.json`](./mobile/eas.json) for preview and production EAS builds, and in [`mobile/.env.example`](./mobile/.env.example) for local builds. New APKs and installers built from this branch use the public server automatically and hide the address field. Older installs can paste the same HTTPS URL into **Server address** once; after that, players share only the room code.
 
 Expo cloud builds require an Expo account and internet access. One-time setup:
 

@@ -2,6 +2,10 @@ $ErrorActionPreference = 'Stop'
 $mobileDirectory = $PSScriptRoot
 $repositoryDirectory = Split-Path -Parent $mobileDirectory
 $androidDirectory = Join-Path $mobileDirectory 'android'
+$envFile = Join-Path $mobileDirectory '.env'
+if (-not (Test-Path -LiteralPath $envFile)) {
+  Copy-Item -LiteralPath (Join-Path $mobileDirectory '.env.example') -Destination $envFile
+}
 
 $sdkDirectory = $env:ANDROID_HOME
 if (-not $sdkDirectory -or -not (Test-Path -LiteralPath $sdkDirectory)) {
