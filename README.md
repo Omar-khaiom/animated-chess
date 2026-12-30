@@ -12,6 +12,9 @@ Orbit Chess is a small online chess prototype with a Python/FastAPI game server 
 - **API packaging script** — [`server/build-desktop.ps1`](./server/build-desktop.ps1) creates a standalone `orbit-chess-api.exe` with PyInstaller.
 - **API packaging definition** — [`server/orbit-chess-api.spec`](./server/orbit-chess-api.spec) describes the PyInstaller executable.
 - **Chess board components** — [`mobile/src/components/ChessBoard.tsx`](./mobile/src/components/ChessBoard.tsx) renders the board and legal moves; [`mobile/src/components/OrbitPiece.tsx`](./mobile/src/components/OrbitPiece.tsx) renders animated chess-piece symbols.
+- **Complete basic move input** — players can choose queen, rook, bishop, or knight when promoting a pawn; the server remains authoritative for move legality.
+- **Opponent presence** — the game screen reports when the other player disconnects while retaining the room for reconnects.
+- **Match completion** — either player can resign, and the server broadcasts the result to both seats.
 - **Mobile/server client** — [`mobile/src/game/client.ts`](./mobile/src/game/client.ts) creates rooms, joins rooms, stores the server address, and opens WebSockets. Types are in [`mobile/src/game/types.ts`](./mobile/src/game/types.ts).
 - **Expo mobile app** — [`mobile/App.tsx`](./mobile/App.tsx) has the room lobby and live game screen; [`mobile/app.json`](./mobile/app.json) sets Android/iOS identity and the shared app icon; [`mobile/eas.json`](./mobile/eas.json) configures Android and iOS builds.
 - **Windows desktop app** — [`desktop/main.cjs`](./desktop/main.cjs) wraps the same Expo UI in Electron and starts the packaged API server; [`desktop/package.json`](./desktop/package.json) configures a guided NSIS installer.
@@ -22,6 +25,7 @@ Orbit Chess is a small online chess prototype with a Python/FastAPI game server 
 
 - There is **no hosted/public website frontend**. The Expo web export is used only as the renderer inside the Windows desktop app.
 - Rooms are stored in memory. Restarting the server removes every room and game.
+- There are no accounts, ratings, clocks, move-history panel, draw offers/claims, or rematch handshake. The MVP is for casual private games between two people who share a room code.
 
 ## How the current version works
 
@@ -198,8 +202,8 @@ Generated output is kept out of source control: installers, Android prebuild/Gra
 
 ### Three minor improvements
 
-1. **Improve the mobile game flow:** add move history, rematch/new-game controls, and a smoother reconnect experience.
-2. **Improve game reliability:** expire abandoned rooms and return a useful initial snapshot when a player reconnects.
+1. **Improve the mobile game flow:** add move history, a true rematch handshake, and a smoother reconnect experience.
+2. **Improve game reliability:** expire abandoned rooms and make reconnect status and recovery more robust.
 3. **Make releases repeatable:** add an app icon/splash screen and a versioned release checklist for APK/AAB builds.
 
 ### One major improvement

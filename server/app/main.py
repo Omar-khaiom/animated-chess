@@ -24,6 +24,7 @@ class Room:
     players: dict[str, Color] = field(default_factory=dict)
     sockets: dict[str, WebSocket] = field(default_factory=dict)
     last_move: dict[str, str] | None = None
+    resigned_color: Color | None = None
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
 
@@ -59,7 +60,11 @@ def get_room(code: str) -> Room:
 
 def state_for(room: Room) -> dict:
     outcome = room.board.outcome()
-    if outcome is not None:
+    if room.resigned_color is not None:
+        phase = "finished"
+        winner = "black" if room.resigned_color == "white" else "white"
+        reason = "resignation"
+    elif outcome is not None:
         phase = "finished"
         winner = "white" if outcome.winner is chess.WHITE else "black" if outcome.winner is chess.BLACK else "draw"
         reason = outcome.termination.name.replace("_", " ").lower()
@@ -174,6 +179,19 @@ async def handle_move(room: Room, player_id: str, socket: WebSocket, payload: di
     await broadcast(room)
 
 
+async def handle_resignation(room: Room, player_id: str, socket: WebSocket) -> None:
+    async with room.lock:
+        color = room.players.get(player_id)
+        if color is None:
+            await send_error(socket, "This player is not part of the room.")
+            return
+        if state_for(room)["phase"] != "playing":
+            await send_error(socket, "There is no active game to resign from.")
+            return
+        room.resigned_color = color
+    await broadcast(room)
+
+
 @app.websocket("/ws/{code}/{player_id}")
 async def room_socket(websocket: WebSocket, code: str, player_id: str) -> None:
     room = rooms.get(code.upper())
@@ -196,10 +214,15 @@ async def room_socket(websocket: WebSocket, code: str, player_id: str) -> None:
             except json.JSONDecodeError:
                 await send_error(websocket, "Send a valid JSON message.")
                 continue
-            if not isinstance(payload, dict) or payload.get("type") != "move":
+            if not isinstance(payload, dict):
                 await send_error(websocket, "Unsupported message type.")
                 continue
-            await handle_move(room, player_id, websocket, payload)
+            if payload.get("type") == "move":
+                await handle_move(room, player_id, websocket, payload)
+            elif payload.get("type") == "resign":
+                await handle_resignation(room, player_id, websocket)
+            else:
+                await send_error(websocket, "Unsupported message type.")
     except WebSocketDisconnect:
         pass
     finally:

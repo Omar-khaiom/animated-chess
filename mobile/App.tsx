@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
+  Modal,
   Platform,
   Pressable,
   Share,
@@ -43,6 +44,7 @@ export default function App() {
   const [connected, setConnected] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
+  const [confirmResign, setConfirmResign] = useState(false);
   const socketRef = useRef<WebSocket | null>(null);
   const boardSize = Math.min(width - 72, 520);
   const statusTone = !connected
@@ -142,6 +144,7 @@ export default function App() {
     setGame(null);
     setConnected(false);
     setNotice('');
+    setConfirmResign(false);
   };
 
   const shareRoomCode = async () => {
@@ -171,13 +174,24 @@ export default function App() {
     }
   };
 
-  const sendMove = (from: string, to: string) => {
+  const sendMove = (from: string, to: string, promotion?: 'q' | 'r' | 'b' | 'n') => {
     const socket = socketRef.current;
     if (!socket || socket.readyState !== WebSocket.OPEN) {
       setNotice('Reconnecting to the game. Your move was not sent.');
       return;
     }
-    socket.send(JSON.stringify({ type: 'move', from, to }));
+    socket.send(JSON.stringify({ type: 'move', from, to, ...(promotion ? { promotion } : {}) }));
+  };
+
+  const resign = () => {
+    const socket = socketRef.current;
+    if (!socket || socket.readyState !== WebSocket.OPEN) {
+      setNotice('Reconnect before resigning.');
+      setConfirmResign(false);
+      return;
+    }
+    socket.send(JSON.stringify({ type: 'resign' }));
+    setConfirmResign(false);
   };
 
   const gameLabel = () => {
@@ -194,6 +208,8 @@ export default function App() {
       return result + ' · ' + reason;
     }
     if (game.phase === 'waiting') return 'Waiting for your friend to join';
+    const opponent = credentials?.color === 'white' ? 'black' : 'white';
+    if (game.players[opponent] && !game.connected[opponent]) return 'Opponent disconnected · waiting for reconnect';
     if (game.turn === credentials?.color) return game.in_check ? 'Your move · check' : 'Your move';
     return game.in_check ? 'Opponent to move · check' : 'Opponent to move';
   };
@@ -229,8 +245,12 @@ export default function App() {
                     >
                       <Text style={styles.shareButtonLabel}>Share</Text>
                     </Pressable>
-                    <Pressable accessibilityRole="button" onPress={leaveRoom} style={styles.textButton}>
-                      <Text style={styles.textButtonLabel}>{game?.phase === 'finished' ? 'New game' : 'Leave'}</Text>
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={() => game?.phase === 'playing' ? setConfirmResign(true) : leaveRoom()}
+                      style={styles.textButton}
+                    >
+                      <Text style={styles.textButtonLabel}>{game?.phase === 'finished' ? 'New game' : game?.phase === 'playing' ? 'Resign' : 'Leave'}</Text>
                     </Pressable>
                   </View>
                 </View>
@@ -269,6 +289,27 @@ export default function App() {
                   />
                 </View>
                 {notice ? <Text accessibilityRole="alert" style={styles.notice}>{notice}</Text> : null}
+                <Modal
+                  animationType="fade"
+                  onRequestClose={() => setConfirmResign(false)}
+                  transparent
+                  visible={confirmResign}
+                >
+                  <View style={styles.confirmBackdrop}>
+                    <View accessibilityViewIsModal style={styles.confirmDialog}>
+                      <Text style={styles.confirmTitle}>Resign this game?</Text>
+                      <Text style={styles.confirmCopy}>Your opponent will win the match.</Text>
+                      <View style={styles.confirmActions}>
+                        <Pressable accessibilityRole="button" onPress={() => setConfirmResign(false)} style={styles.confirmCancel}>
+                          <Text style={styles.confirmCancelLabel}>Keep playing</Text>
+                        </Pressable>
+                        <Pressable accessibilityRole="button" onPress={resign} style={styles.confirmResign}>
+                          <Text style={styles.confirmResignLabel}>Resign</Text>
+                        </Pressable>
+                      </View>
+                    </View>
+                  </View>
+                </Modal>
               </View>
             ) : (
               <View style={styles.lobby}>
@@ -382,6 +423,15 @@ const styles = StyleSheet.create({
   shareButtonLabel: { color: COLORS.gold, fontSize: 12, fontWeight: '800' },
   textButton: { minHeight: 39, paddingVertical: 9, paddingHorizontal: 10, justifyContent: 'center' },
   textButtonLabel: { color: COLORS.muted, fontSize: 12, fontWeight: '600' },
+  confirmBackdrop: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, backgroundColor: 'rgba(6, 6, 10, 0.72)' },
+  confirmDialog: { width: '100%', maxWidth: 360, padding: 21, borderRadius: 17, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.card },
+  confirmTitle: { color: COLORS.text, fontSize: 19, fontWeight: '800', textAlign: 'center' },
+  confirmCopy: { color: COLORS.muted, fontSize: 13, marginTop: 7, textAlign: 'center' },
+  confirmActions: { flexDirection: 'row', justifyContent: 'center', gap: 10, marginTop: 20 },
+  confirmCancel: { minHeight: 42, paddingHorizontal: 14, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: '#302D3B' },
+  confirmCancelLabel: { color: COLORS.text, fontSize: 12, fontWeight: '700' },
+  confirmResign: { minHeight: 42, paddingHorizontal: 16, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: '#6E343B' },
+  confirmResignLabel: { color: '#FFE8E8', fontSize: 12, fontWeight: '800' },
   statusRow: { width: '100%', minHeight: 35, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 11, marginBottom: 12, borderRadius: 9, backgroundColor: '#121319' },
   connectionDot: { width: 7, height: 7, borderRadius: 4 },
   online: { backgroundColor: '#86D8AC' },

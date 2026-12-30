@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Chess, type Square } from 'chess.js';
 import type { Color, LastMove } from '../game/types';
 import { OrbitPiece } from './OrbitPiece';
@@ -18,14 +18,24 @@ type Props = {
   fen: string;
   color: Color;
   lastMove: LastMove | null;
-  onMove: (from: string, to: string) => void;
+  onMove: (from: string, to: string, promotion?: PromotionPiece) => void;
   disabled: boolean;
   reduceMotion: boolean;
   size: number;
 };
 
+type PromotionPiece = 'q' | 'r' | 'b' | 'n';
+
+const PROMOTION_CHOICES: Array<{ piece: PromotionPiece; label: string; symbol: string }> = [
+  { piece: 'q', label: 'Queen', symbol: '♛' },
+  { piece: 'r', label: 'Rook', symbol: '♜' },
+  { piece: 'b', label: 'Bishop', symbol: '♝' },
+  { piece: 'n', label: 'Knight', symbol: '♞' },
+];
+
 export function ChessBoard({ fen, color, lastMove, onMove, disabled, reduceMotion, size }: Props) {
   const [selected, setSelected] = useState<Square | null>(null);
+  const [pendingPromotion, setPendingPromotion] = useState<{ from: Square; to: Square } | null>(null);
   const chess = useMemo(() => new Chess(fen), [fen]);
   const legalTargets = useMemo(
     () => (selected ? chess.moves({ square: selected, verbose: true }).map((move) => move.to) : []),
@@ -44,10 +54,20 @@ export function ChessBoard({ fen, color, lastMove, onMove, disabled, reduceMotio
   }, [chess]);
   const cellSize = (size - 10) / 8;
 
+  useEffect(() => {
+    setSelected(null);
+    setPendingPromotion(null);
+  }, [fen]);
+
   const selectSquare = (square: Square) => {
     if (disabled || chess.isGameOver() || chess.turn() !== (color === 'white' ? 'w' : 'b')) return;
 
     if (selected && legalTargets.includes(square)) {
+      const selectedPiece = chess.get(selected);
+      if (selectedPiece?.type === 'p' && (square[1] === '1' || square[1] === '8')) {
+        setPendingPromotion({ from: selected, to: square });
+        return;
+      }
       onMove(selected, square);
       setSelected(null);
       return;
@@ -143,6 +163,44 @@ export function ChessBoard({ fen, color, lastMove, onMove, disabled, reduceMotio
           </View>
         ))}
       </View>
+      <Modal
+        animationType={reduceMotion ? 'none' : 'fade'}
+        onRequestClose={() => setPendingPromotion(null)}
+        transparent
+        visible={pendingPromotion !== null}
+      >
+        <View style={styles.promotionBackdrop}>
+          <View accessibilityViewIsModal style={styles.promotionDialog}>
+            <Text style={styles.promotionTitle}>Promote pawn</Text>
+            <Text style={styles.promotionHint}>Choose a piece</Text>
+            <View style={styles.promotionChoices}>
+              {PROMOTION_CHOICES.map(({ piece, label, symbol }) => (
+                <Pressable
+                  key={piece}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Promote to ${label.toLowerCase()}`}
+                  onPress={() => {
+                    if (pendingPromotion) onMove(pendingPromotion.from, pendingPromotion.to, piece);
+                    setPendingPromotion(null);
+                    setSelected(null);
+                  }}
+                  style={({ pressed }) => [styles.promotionChoice, pressed && styles.promotionChoicePressed]}
+                >
+                  <Text style={styles.promotionSymbol}>{symbol}</Text>
+                  <Text style={styles.promotionLabel}>{label}</Text>
+                </Pressable>
+              ))}
+            </View>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => setPendingPromotion(null)}
+              style={styles.promotionCancel}
+            >
+              <Text style={styles.promotionCancelLabel}>Cancel</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -280,4 +338,37 @@ const styles = StyleSheet.create({
     borderColor: '#FFF0C4',
     backgroundColor: 'rgba(255, 246, 214, 0.13)',
   },
+  promotionBackdrop: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+    backgroundColor: 'rgba(6, 6, 10, 0.72)',
+  },
+  promotionDialog: {
+    width: '100%',
+    maxWidth: 390,
+    padding: 20,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: '#494452',
+    backgroundColor: '#1A1B24',
+  },
+  promotionTitle: { color: '#F5F0E7', fontSize: 20, fontWeight: '800', textAlign: 'center' },
+  promotionHint: { color: '#AAA5B1', fontSize: 13, textAlign: 'center', marginTop: 5 },
+  promotionChoices: { flexDirection: 'row', justifyContent: 'space-between', gap: 8, marginTop: 20 },
+  promotionChoice: {
+    flex: 1,
+    minHeight: 82,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    borderRadius: 12,
+    backgroundColor: '#272633',
+  },
+  promotionChoicePressed: { backgroundColor: '#39334D' },
+  promotionSymbol: { color: '#E9C985', fontSize: 31, lineHeight: 37 },
+  promotionLabel: { color: '#F5F0E7', fontSize: 10, fontWeight: '700' },
+  promotionCancel: { alignSelf: 'center', paddingHorizontal: 18, paddingVertical: 11, marginTop: 10 },
+  promotionCancelLabel: { color: '#AAA5B1', fontSize: 13, fontWeight: '600' },
 });
