@@ -1,0 +1,30 @@
+directories:
+  output: ../artifacts/desktop
+  buildResources: build
+appId: com.orbitchess.app
+productName: Orbit Chess
+files:
+  - filter:
+      - main.cjs
+      - preload.cjs
+      - assets/**/*
+      - package.json
+      - renderer/**/*
+extraResources:
+  - from: build-input/api/orbit-chess-api.exe
+    to: api/orbit-chess-api.exe
+win:
+  icon: assets/orbit-chess-icon.ico
+  target:
+    - target: nsis
+      arch:
+        - x64
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Orbit Chess
+artifactName: Orbit-Chess-Setup-${version}.${ext}
+electronVersion: 45.8.2
